@@ -264,7 +264,11 @@ inline void ProtoSystemTime(struct timeval& theTime)
         GetSystemTime(&st);
         SystemTimeToFileTime(&st, &ft);
 #else
+#if (_WIN32_WINNT >= 0x0602)
+        GetSystemTimePreciseAsFileTime(&ft);  // well under a microsecond, rather than the system tick
+#else
         GetSystemTimeAsFileTime(&ft);
+#endif // if/else Windows 8 or newer
 #endif // if/else _WIN32_WCE
         ULARGE_INTEGER usecTotal = {ft.dwLowDateTime, ft.dwHighDateTime};
         //epochTime = time for 00:00:0.00 1 Jan, 1970
