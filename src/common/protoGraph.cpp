@@ -60,7 +60,7 @@ ProtoGraph::Vertice::~Vertice()
     // it is likely the case that the derived VerticeQueue depends
     // upon some extension of the base Vertice class for its data
     // organization.  So, derived Vertice types SHOULD/MUST call
-    // Cleanup() themselves so the Cleanup() call doesn't do
+    // Cleanup() themselves in their destructor so the Cleanup() call doesn't do
     // anything harmful.  In fact, perhaps it would be better to
     // not call Cleanup() here and require programmers that create
     // derived Vertice subclasses to call Cleanup().  The way to force

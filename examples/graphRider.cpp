@@ -7,7 +7,6 @@
 // Some ECDS relay set selection algorithms are currently implemented here.  The SDT input
 // is essentially passed through but modifies the coloring of SDT nodes to illustrate
 // the relay set selection.
-
 #include "manetGraph.h"
 #include "manetGraphML.h"
 #include "protoSpace.h"  // we use this for its bounding box iteration
@@ -369,8 +368,7 @@ class CdsLink : public NetGraph::LinkTemplate<NetGraph::SimpleCostDouble, CdsInt
         bool                    active;
 };
 
-class CdsInterface : public NetGraph::InterfaceTemplate<NetGraph::SimpleCostDouble, CdsInterface, CdsLink, Node>,
-                     public ProtoQueue::Item
+class CdsInterface : public NetGraph::InterfaceTemplate<NetGraph::SimpleCostDouble, CdsInterface, CdsLink, Node>
 {
     public:
         CdsInterface(Node& theNode)
@@ -383,8 +381,10 @@ class CdsInterface : public NetGraph::InterfaceTemplate<NetGraph::SimpleCostDoub
             rtr_priority(0), relay_status(false), visited(false)
         {
         }
-        virtual ~CdsInterface()
-            {ProtoQueue::Item::Cleanup();}
+        virtual ~CdsInterface() 
+        {
+            Cleanup();
+        }
 
         UINT32 GetNodeId() const;
 
@@ -419,7 +419,6 @@ class CdsInterface : public NetGraph::InterfaceTemplate<NetGraph::SimpleCostDoub
         int                     user_index;
 };  // end class CdsInterface
 
-
 class CdsGraph : public NetGraphTemplate<NetGraph::SimpleCostDouble, CdsInterface, CdsLink, Node>
 {
     public:
@@ -432,7 +431,14 @@ class CdsGraph : public NetGraphTemplate<NetGraph::SimpleCostDouble, CdsInterfac
         GraphAttribute::Table   attr_table;
 
 };
-//class CdsGraph : public ManetGraphMLTemplate<NetGraph::SimpleCostDouble, CdsInterface, CdsLink, Node> {};
+/*
+class CdsGraph : public ManetGraphMLTemplate<NetGraph::SimpleCostDouble, CdsInterface, CdsLink, Node>
+{
+    public:
+        unsigned int activation_count;
+};
+*/
+
 
 void Usage()
 {
@@ -873,6 +879,7 @@ GraphRider::GraphRider()
 
 GraphRider::~GraphRider()
 {
+    node_tree.Destroy();
     link_table.Destroy();
 }
 
@@ -2430,7 +2437,8 @@ bool GraphRider::LoadGraphML(const char* filePath, CdsGraph& graph)
         xmlFree(linkName);
         // TBD - make sure it doesn't already exist?
         //TRACE("connecting %s/%s -> %s/%s\n", srcNode->GetName(), srcIface->GetName(), dstNode->GetName(), dstIface->GetName());
-        if (!graph.Connect(*srcIface, *dstIface, 1.0, true))
+        CdsGraph::SimpleCostDouble cost(1.0);
+        if (!graph.Connect(*srcIface, *dstIface, cost, true))
         {
             PLOG(PL_ERROR, "GraphRider::LoadGraphML() error: unable to connect interfaces in graph\n");
             parser.Close();
@@ -3026,7 +3034,7 @@ int main(int argc, char* argv[])
             //double nodeDensity = GraphRider::CalculateDensity(graph);
         }  while (!graphML && graphRider.ReadNextEpoch() >= 0.0);
     }
-    //fprintf(stderr, "gr: Done.\n");
+    fprintf(stderr, "gr: Done.\n");
     return 0;
 }  // end main()
 

@@ -1239,6 +1239,7 @@ class ManetInterface : public NetGraph::InterfaceTemplate<NetGraph::SimpleCostDo
             : NetGraph::InterfaceTemplate<NetGraph::SimpleCostDouble, ManetInterface, ManetLink, ManetNode>(theNode, addr) {}
         ManetInterface(ManetNode& theNode)
             : NetGraph::InterfaceTemplate<NetGraph::SimpleCostDouble, ManetInterface, ManetLink, ManetNode>(theNode) {}
+        ~ManetInterface() {Cleanup();}
 };  // end class ManetInterface
 
 // Define a "ManetNode" type that has the ManetInterface thpye

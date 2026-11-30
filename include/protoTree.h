@@ -100,10 +100,8 @@ class ProtoTree : public ProtoIterable
         // Remove the "item" from the tree
         void Remove(Item& item);
 
-        // This should be implemented as shown here.  I commented it out
-        // to detect if anything was using its old, incorrect implementation
-        //bool Contains(const Item& item) const
-        //    {return (&item == Find(item.GetKey(), item.GetKeysize()));}
+        bool Contains(const Item& item) const
+            {return (&item == Find(item.GetKey(), item.GetKeysize()));}
 
         // Find item with exact match to "key" and "keysize" (keysize is in bits)
         ProtoTree::Item* Find(const char* key, unsigned int keysize) const;
@@ -563,8 +561,8 @@ class ProtoSortedTree
 
         void Remove(Item& item);
 
-        //bool Contains(const Item& item) const
-        //   {return item_tree.Contains(item);}
+        bool Contains(const Item& item) const
+           {return item_tree.Contains(item);}
 
         void Empty();  // empties tree without deleting items contained
 

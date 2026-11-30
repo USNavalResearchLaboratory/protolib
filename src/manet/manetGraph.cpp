@@ -36,7 +36,11 @@ NetGraph::Interface::Interface(Node& theNode)
 
 NetGraph::Interface::~Interface()
 {
-    if(graph != NULL) graph->RemoveInterface(*this);
+    if (graph != NULL)
+    {
+        graph->RemoveInterface(*this);
+        graph = NULL;
+    }
     Cleanup();  // Note "Cleanup()" would also remove it from "graph"
     if (!addr_list.IsEmpty())
     {
@@ -48,7 +52,11 @@ NetGraph::Interface::~Interface()
     {
         node->RemoveInterface(*this);
     }
-    if (NULL != name_ptr) delete[] name_ptr;
+    if (NULL != name_ptr)
+    {
+        delete[] name_ptr;
+        name_ptr = NULL;
+    }
 }
 
 bool NetGraph::Interface::SetName(const char* theName)
@@ -537,7 +545,7 @@ bool NetGraph::Node::AddInterface(Interface& iface, bool makeDefault)
 
 void NetGraph::Node::RemoveInterface(Interface& iface)
 {
-    iface_list.Remove(iface);
+    if (iface_list.Contains(iface)) iface_list.Remove(iface);
     ProtoAddressList::Iterator iterator(iface.GetAddressList());
     ProtoAddress addr;
     while(iterator.GetNextAddress(addr))

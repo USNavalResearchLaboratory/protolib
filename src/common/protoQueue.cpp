@@ -43,7 +43,7 @@ void ProtoQueue::Container::Cleanup()
     if (NULL != item) 
     {
         ASSERT(NULL != queue);
-        queue->Remove(*item);   
+        queue->Remove(*item);
     }
 }
 
@@ -165,7 +165,7 @@ bool ProtoSimpleQueue::Insert(ProtoQueue::Item& theItem, ProtoQueue::Item& nextI
         else
             delete theContainer;
         return false;
-    }    
+    }
     item_list.Insert(*theContainer, *nextContainer);
     return true;
 }  // end ProtoSimpleQueue::Insert()
@@ -186,7 +186,7 @@ bool ProtoSimpleQueue::InsertAfter(ProtoQueue::Item& theItem, ProtoQueue::Item& 
         else
             delete theContainer;
         return false;
-    }    
+    }
     item_list.InsertAfter(*theContainer, *nextContainer);
     return true;
 }  // end ProtoSimpleQueue::Insert()
@@ -200,7 +200,7 @@ void ProtoSimpleQueue::Remove(Item& theItem)
 ProtoSimpleQueue::Item* ProtoSimpleQueue::RemoveHead()
 {
     Container* container = item_list.GetHead();
-    if (NULL != container) 
+    if (NULL != container)
     {
         Item* item = container->GetItem();
         ASSERT(NULL != item);
