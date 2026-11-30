@@ -9,6 +9,7 @@
 
 #include <unistd.h>
 #include <sys/socket.h>
+#include <linux/filter.h>
 #include <sys/uio.h>
 #include <arpa/inet.h>
 #include <features.h>    /* for the glibc version number */
@@ -183,6 +184,13 @@ bool LinuxCap::Open(const char* interfaceName)
                 return false;
             }
             shutdown(gre_raw_fd, SHUT_RD);
+            // The kernel still queues a copy of every inbound GRE packet in
+            // the namespace to this send-only socket. While a copy is queued
+            // the packet is shared, so GRE devices skip GRO. Drop them all.
+            struct sock_filter dropAll[] = {BPF_STMT(BPF_RET | BPF_K, 0)};
+            struct sock_fprog dropProg = {1, dropAll};
+            if (setsockopt(gre_raw_fd, SOL_SOCKET, SO_ATTACH_FILTER, &dropProg, sizeof(dropProg)) < 0)
+                PLOG(PL_WARN, "LinuxCap::Open() setsockopt(SO_ATTACH_FILTER) error: %s\n", GetErrorString());
             int ttl = 64;
             setsockopt(gre_raw_fd, IPPROTO_IP, IP_TTL, &ttl, sizeof(ttl));
             setsockopt(gre_raw_fd, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof(ttl));
