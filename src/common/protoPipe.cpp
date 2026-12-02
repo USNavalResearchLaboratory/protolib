@@ -22,6 +22,22 @@
 #define CLI_PERM    S_IRWXU
 #endif // if/else WIN32
 
+#ifdef WIN32
+// A listening pipe records its port under "Software\\Protokit" in HKEY_LOCAL_MACHINE, which
+// needs Administrator; without it, under HKEY_CURRENT_USER instead.  Connect() looks in both.
+static const HKEY PROTO_PIPE_ROOTS[2] = {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER};
+
+static void ProtoPipeRegistryRemove(HKEY root, LPCTSTR namePtr)
+{
+    HKEY hKey;
+    if (ERROR_SUCCESS == RegOpenKeyEx(root, _T("Software\\Protokit"), 0, KEY_SET_VALUE, &hKey))
+    {
+        RegDeleteValue(hKey, namePtr);  // nothing to remove is fine
+        RegCloseKey(hKey);
+    }
+}
+#endif // WIN32
+
 ProtoPipe::ProtoPipe(Type theType)
  : ProtoSocket((MESSAGE == theType) ? UDP : TCP),
 #ifdef WIN32
@@ -56,19 +72,9 @@ void ProtoPipe::Close()
 #else
             LPCSTR namePtr = path;
 #endif // if/else _UNICODE
-            HKEY hKey;
-	        if(ERROR_SUCCESS == RegOpenKeyEx(HKEY_LOCAL_MACHINE, 
-                                             _T("Software\\Protokit"), 
-                                             0, KEY_SET_VALUE, &hKey))
-	        {
-                if (ERROR_SUCCESS != RegDeleteValue(hKey, namePtr))
-                    PLOG(PL_ERROR, "ProtoPipe::Close() RegDeleteValue() error: %s\n", ::GetErrorString());
-                RegCloseKey(hKey);
-            }
-            else
-            {
-                PLOG(PL_ERROR, "ProtoPipe::Close() RegOpenKeyEx() error: %s\n", ::GetErrorString());
-            }   
+            // Our entry is in one of the two (see Listen()); the name is ours while our event exists
+            for (int i = 0; i < 2; i++)
+                ProtoPipeRegistryRemove(PROTO_PIPE_ROOTS[i], namePtr);
         }
         if (INVALID_HANDLE_VALUE != named_event_handle)
         {
@@ -122,15 +128,22 @@ bool ProtoPipe::Listen(const char* theName)
 	    DWORD dwAction;
 		long theError = 0;
 
-	    if (ERROR_SUCCESS == RegCreateKeyEx(HKEY_LOCAL_MACHINE,
-									        _T("Software\\Protokit"),
-									        0L,
-									        NULL,
-									        REG_OPTION_NON_VOLATILE,
-									        KEY_ALL_ACCESS,
-									        NULL,
-									        &hKey,
-									        &dwAction))
+        int rootIndex = 0;
+        LONG result = ERROR_ACCESS_DENIED;
+        for (; rootIndex < 2; rootIndex++)
+        {
+            result = RegCreateKeyEx(PROTO_PIPE_ROOTS[rootIndex],
+                                    _T("Software\\Protokit"),
+                                    0L,
+                                    NULL,
+                                    REG_OPTION_NON_VOLATILE,
+                                    KEY_ALL_ACCESS,
+                                    NULL,
+                                    &hKey,
+                                    &dwAction);
+            if (ERROR_SUCCESS == result) break;  // else try the current user's (no Administrator needed)
+        }
+	    if (ERROR_SUCCESS == result)
 	    {
 #ifdef _UNICODE
             mbstowcs(wideBuffer, theName, strlen(theName)+1);
@@ -148,10 +161,12 @@ bool ProtoPipe::Listen(const char* theName)
                 return false;
 			}
             RegCloseKey(hKey);
+            // An entry of this name left in the other place (a listener that did not close) would be found first or mislead
+            ProtoPipeRegistryRemove(PROTO_PIPE_ROOTS[1 - rootIndex], namePtr);
         }
         else
 		{
-            PLOG(PL_ERROR, "ProtoPipe::Listen() RegCreateKeyEx() error: %s (Must be run as administrator)\n", ::GetErrorString());
+            PLOG(PL_ERROR, "ProtoPipe::Listen() RegCreateKeyEx() error: %s\n", ::GetErrorString());
             Close();
             return false;
         }
@@ -207,35 +222,26 @@ bool ProtoPipe::Connect(const char* theName)
         // Now find the port number in the registry
         DWORD thePort = 0;
         HKEY hKey;
-	    if(ERROR_SUCCESS == RegOpenKeyEx(HKEY_LOCAL_MACHINE, 
-                                         _T("Software\\Protokit"), 
-                                         0, KEY_READ, &hKey))
-	    {
-            DWORD dwType;
+        LONG result = ERROR_FILE_NOT_FOUND;
+        DWORD dwType = REG_NONE;
+        for (int i = 0; (i < 2) && (ERROR_SUCCESS != result); i++)
+        {
+            // HKEY_LOCAL_MACHINE first, then HKEY_CURRENT_USER (see Listen())
+            if (ERROR_SUCCESS != RegOpenKeyEx(PROTO_PIPE_ROOTS[i], _T("Software\\Protokit"), 0, KEY_READ, &hKey))
+                continue;
             DWORD dwLen = sizeof(DWORD);
-            if (ERROR_SUCCESS == RegQueryValueEx(hKey, namePtr, NULL, &dwType, 
-                                                 (BYTE*)&thePort, &dwLen))
-		    {
-                if (REG_DWORD != dwType)
-                {
-                    PLOG(PL_ERROR, "ProtoPipe::Connect() registry entry type mismatch!\n");
-                    RegCloseKey(hKey);
-                    Close();
-                    return false;
-                }
-            }
-            else
-            {
-                PLOG(PL_ERROR, "ProtoPipe::Connect() RegQueryValueEx() error: %s\n", ::GetErrorString());
-                RegCloseKey(hKey);
-                Close();
-                return false;
-            }
+            result = RegQueryValueEx(hKey, namePtr, NULL, &dwType, (BYTE*)&thePort, &dwLen);
             RegCloseKey(hKey);
         }
-        else
+        if (ERROR_SUCCESS != result)
         {
-            PLOG(PL_ERROR, "ProtoPipe::Connect() RegOpenKeyEx() error: %s\n", ::GetErrorString());
+            PLOG(PL_ERROR, "ProtoPipe::Connect() error: no registry entry for this pipe (error %ld)\n", result);
+            Close();
+            return false;
+        }
+        if (REG_DWORD != dwType)
+        {
+            PLOG(PL_ERROR, "ProtoPipe::Connect() registry entry type mismatch!\n");
             Close();
             return false;
         }
