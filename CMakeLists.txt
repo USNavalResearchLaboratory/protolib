@@ -224,6 +224,7 @@ if(WIN32)
         gdi32
         Advapi32
         ntdll
+        winmm
     )
 
     list(APPEND PLATFORM_SOURCE_FILES

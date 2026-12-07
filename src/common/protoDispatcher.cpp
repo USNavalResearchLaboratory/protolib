@@ -45,6 +45,10 @@
 #include <TCHAR.h>
 #ifndef _WIN32_WCE
 #include <process.h>  // for _beginthreadex() and _endthreadex()
+#include <mmsystem.h>  // for timeBeginPeriod()
+#ifdef _MSC_VER
+#pragma comment(lib, "winmm.lib")
+#endif // _MSC_VER
 #endif // _WIN32_WCE
 const ProtoDispatcher::Descriptor ProtoDispatcher::INVALID_DESCRIPTOR = INVALID_HANDLE_VALUE;
 const ProtoDispatcher::WaitStatus ProtoDispatcher::WAIT_ERROR = WAIT_FAILED;
@@ -2354,7 +2358,7 @@ bool ProtoDispatcher::UpdateStreamNotification(Stream& stream, NotificationComma
             if (stream.GetOutdex() >= 0)
             {
                 Win32RemoveStream(stream.GetOutdex());
-                stream.SetIndex(-1);
+                stream.SetOutdex(-1);
             }  
             stream.ClearNotifyFlags();
             break;
@@ -2412,6 +2416,7 @@ bool ProtoDispatcher::Win32IncreaseStreamArraySize()
         }
         stream_handles_array = hPtr;
         stream_ptrs_array = iPtr;
+        stream_array_size = newSize;
         return true;
     }
     else
@@ -2498,6 +2503,8 @@ void ProtoDispatcher::Wait()
 	}
 #else
     DWORD msec = (timerDelay < 0.0) ? INFINITE : ((DWORD)(1000.0 * timerDelay));
+    // With precise timing, wake early and let the zero-length waits that follow use up the remainder
+    if (precise_timing && (INFINITE != msec)) msec = (msec > 2) ? (msec - 2) : 0;
     // If (false == precise_timing) enforce minimum delay of 1 msec
     // (Note the busy-wait "precise_timing" will consume additional CPU resources)
     if ((timerDelay > 0.0) && (0 == msec) && !precise_timing) msec = 1;
@@ -2518,6 +2525,28 @@ void ProtoDispatcher::Wait()
 #ifndef _WIN32_WCE
     waitFlags |= MWMO_ALERTABLE;
 #endif // !_WIN32_WCE
+    if (NULL == msg_window)
+    {
+        // No message window, so there are no window messages to wait for
+#ifndef _WIN32_WCE
+        static bool fineTick = false;
+        if (precise_timing && !fineTick)
+        {
+            timeBeginPeriod(1);  // kept until the process ends; asking afresh for every wait does not work
+            fineTick = true;
+        }
+        if (stream_count > 0)
+        {
+            wait_status = WaitForMultipleObjectsEx(stream_count, stream_handles_array, FALSE, msec, TRUE);
+        }
+        else
+        {
+            SleepEx(msec, TRUE);
+            wait_status = WAIT_TIMEOUT;
+        }
+        return;
+#endif // !_WIN32_WCE
+    }
     wait_status =  MsgWaitForMultipleObjectsEx(stream_count,   // number of handles in array
                                                stream_handles_array, // object-handle array
                                                msec,           // time-out interval
